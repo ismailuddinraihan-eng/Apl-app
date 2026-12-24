@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_macros.html" import team_logo, player_photo, fixture_card %}
+{% block title %}{% if team %}{{ team.name }}{% else %}Teams{% endif %} - {{ settings.tournament_name }}{% endblock %}
+{% block content %}
+{% if team %}
+<a href="{{ url_for('teams') }}" class="mb-3 inline-block text-sm text-emerald-700 hover:underline dark:text-emerald-400">&larr; All teams</a>
+<section class="mb-6 flex items-center gap-4 rounded-2xl bg-gradient-to-r from-emerald-800 to-emerald-600 p-5 text-white shadow">
+  <img src="{{ img(team.logo, 'team') }}" alt="{{ team.name }} logo" class="h-20 w-20 rounded-full bg-white object-cover">
+  <div><h1 class="text-2xl font-black">{{ team.name }}</h1><p class="text-emerald-100">{{ team.short_name }} &middot; {{ players|length }} players</p></div>
+</section>
+<section class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+  {% for label, val in [('Played', team.matches_played), ('Won', team.won), ('Lost', team.lost), ('Tied', team.tied), ('Points', team.points), ('NRR', team.net_run_rate|nrr), ('Runs for', team.runs_scored), ('Runs against', team.runs_conceded)] %}
+  <div class="rounded-xl border border-slate-200 bg-white p-3 text-center dark:border-slate-700 dark:bg-slate-800">
+    <p class="num text-xl font-black">{{ val }}</p><p class="text-xs uppercase text-slate-500">{{ label }}</p></div>
+  {% endfor %}
+</section>
+<h2 class="mb-3 text-lg font-bold">Squad</h2>
+<div class="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+  {% for p in players %}
+  <a href="{{ url_for('player_page', player_id=p.id) }}" class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
+    {{ player_photo(p.photo, 'h-14 w-14') }}
+    <div class="min-w-0"><p class="truncate font-semibold">{{ p.name }}</p><p class="text-xs text-slate-500">{{ p.role }}</p>
+      <p class="num text-xs text-slate-500">{{ p.runs_scored }} runs &middot; {{ p.wickets_taken }} wkts</p></div>
+  </a>
+  {% else %}<p class="text-sm text-slate-500">No players added yet.</p>{% endfor %}
+</div>
+<h2 class="mb-3 text-lg font-bold">Matches</h2>
+<div class="grid gap-3 sm:grid-cols-2">{% for m in matches %}{{ fixture_card(m) }}{% else %}<p class="text-sm text-slate-500">No matches yet.</p>{% endfor %}</div>
+{% else %}
+<h1 class="mb-4 text-2xl font-black">Teams &amp; squads</h1>
+<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  {% for t in teams %}
+  <a href="{{ url_for('team_page', team_id=t.id) }}" class="rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm transition hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
+    <img src="{{ img(t.logo, 'team') }}" alt="" class="mx-auto h-20 w-20 rounded-full bg-white object-cover ring-1 ring-slate-200 dark:ring-slate-600">
+    <h2 class="mt-3 text-lg font-bold">{{ t.name }}</h2>
+    <p class="text-xs text-slate-500">{{ t.short_name }} &middot; {{ t.squad }} players</p>
+    <p class="num mt-3 text-sm text-slate-600 dark:text-slate-300">P {{ t.matches_played }} &middot; W {{ t.won }} &middot; L {{ t.lost }} &middot; <b>{{ t.points }} pts</b> &middot; NRR {{ t.net_run_rate|nrr }}</p>
+  </a>
+  {% else %}<p class="text-slate-500">No teams yet. Add some from the admin dashboard.</p>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

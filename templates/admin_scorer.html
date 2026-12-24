@@ -1,0 +1,307 @@
+{% extends "base.html" %}
+{% block title %}Scorer - {{ m.t1_short }} vs {{ m.t2_short }}{% endblock %}
+{% set field = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base dark:border-slate-600 dark:bg-slate-900" %}
+
+{% block content %}
+<div id="scorer" data-match-id="{{ m.id }}" data-wickets='{{ wicket_types|tojson }}'>
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <h1 class="text-lg font-black">{{ m.t1_name }} <span class="font-normal text-slate-500">vs</span> {{ m.t2_name }}</h1>
+    <div class="flex gap-2 text-sm">
+      <a href="{{ url_for('admin_dashboard') }}#matches" class="rounded border border-slate-300 px-3 py-1.5 dark:border-slate-600">Dashboard</a>
+      <a href="{{ url_for('match_page', match_id=m.id) }}" target="_blank" rel="noopener" class="rounded border border-slate-300 px-3 py-1.5 dark:border-slate-600">Public view</a>
+    </div>
+  </div>
+
+  <div id="msg" class="mb-3 hidden rounded-lg border px-4 py-2 text-sm" role="alert"></div>
+
+  <!-- score summary -->
+  <section class="mb-4 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-700 p-4 text-white shadow">
+    <div class="flex items-end justify-between gap-3">
+      <div><p id="bat-team" class="text-sm text-slate-300">Loading...</p>
+        <p class="num text-4xl font-black"><span id="score">0/0</span> <span id="overs" class="text-base font-normal text-slate-300"></span></p></div>
+      <div class="text-right text-sm text-slate-300"><p>CRR <b id="crr" class="num text-white">-</b></p><p id="target-box" class="hidden">Target <b id="target" class="num text-white"></b> &middot; RRR <b id="rrr" class="num text-white"></b></p></div>
+    </div>
+    <p id="status-line" class="mt-1 text-sm font-semibold text-emerald-300"></p>
+    <div class="mt-3"><p class="mb-1 text-xs uppercase text-slate-400">This over</p><div id="this-over" class="flex min-h-[2rem] flex-wrap gap-1.5"></div></div>
+  </section>
+
+  <!-- crease selectors -->
+  <section class="mb-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+    <div class="grid gap-3 sm:grid-cols-4">
+      <label class="text-sm font-medium">Striker *<select id="sel-striker" class="{{ field }}"></select></label>
+      <label class="text-sm font-medium">Non-striker<select id="sel-non" class="{{ field }}"></select></label>
+      <label class="text-sm font-medium">Bowler<select id="sel-bowler" class="{{ field }}"></select></label>
+      <div class="flex items-end"><button id="btn-swap" type="button" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-semibold hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-700">&#8646; Swap strike</button></div>
+    </div>
+    <p id="need-note" class="mt-3 hidden rounded bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200"></p>
+  </section>
+
+  <!-- scoring pad -->
+  <section id="pad" class="mb-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+    <div class="grid grid-cols-3 gap-2 sm:grid-cols-6">
+      {% for r in [0,1,2,3,4,6] %}
+      <button type="button" data-run="{{ r }}" class="scorer-btn {% if r == 4 %}bg-green-600 text-white{% elif r == 6 %}bg-violet-600 text-white{% else %}bg-slate-100 dark:bg-slate-700{% endif %}">{{ r }}</button>
+      {% endfor %}
+    </div>
+    <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <button type="button" data-extra="Wide" class="scorer-btn bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100">Wide</button>
+      <button type="button" data-extra="No-Ball" class="scorer-btn bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100">No-Ball</button>
+      <button type="button" data-extra="Bye" class="scorer-btn bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100">Bye</button>
+      <button type="button" data-extra="Leg-Bye" class="scorer-btn bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100">Leg-Bye</button>
+    </div>
+    <div class="mt-2 grid grid-cols-2 gap-2">
+      <button type="button" id="btn-wicket" class="scorer-btn bg-red-600 text-white">Wicket</button>
+      <button type="button" id="btn-undo" class="scorer-btn bg-slate-200 dark:bg-slate-600">&#8630; Undo last ball</button>
+    </div>
+  </section>
+
+  <section class="mb-4 flex flex-wrap gap-2">
+    <button type="button" id="btn-end" class="rounded-lg bg-slate-800 px-5 py-3 text-sm font-bold text-white hover:bg-slate-700 dark:bg-slate-600">End innings</button>
+    <button type="button" id="btn-finish" class="rounded-lg bg-emerald-700 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-800">Finish match</button>
+  </section>
+
+  <section class="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+    <h2 class="mb-2 font-bold">Latest commentary</h2>
+    <ul id="comm" class="space-y-1 text-sm"></ul>
+  </section>
+</div>
+
+<!-- extras modal -->
+<dialog id="dlg-extra" class="w-[92vw] max-w-sm rounded-2xl p-0 backdrop:bg-black/50 dark:bg-slate-800 dark:text-slate-100">
+  <div class="p-5"><h3 id="extra-title" class="text-lg font-bold"></h3><p id="extra-sub" class="mb-3 text-sm text-slate-500"></p>
+    <div id="extra-btns" class="grid grid-cols-3 gap-2"></div>
+    <button type="button" class="mt-4 w-full rounded-lg border border-slate-300 py-2 text-sm dark:border-slate-600" data-close>Cancel</button></div>
+</dialog>
+
+<!-- wicket modal -->
+<dialog id="dlg-wicket" class="w-[92vw] max-w-md rounded-2xl p-0 backdrop:bg-black/50 dark:bg-slate-800 dark:text-slate-100">
+  <form id="wk-form" class="space-y-3 p-5">
+    <h3 class="text-lg font-bold text-red-600">Wicket!</h3>
+    <p id="wk-error" class="hidden rounded bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-200"></p>
+    <label class="block text-sm font-medium">How out?
+      <select id="wk-type" class="{{ field }}">{% for w in wicket_types %}<option>{{ w }}</option>{% endfor %}</select></label>
+    <fieldset id="wk-who" class="hidden text-sm"><legend class="font-medium">Who is out?</legend>
+      <label class="mr-4"><input type="radio" name="who" value="striker" checked> <span id="wk-who-s">Striker</span></label>
+      <label><input type="radio" name="who" value="non_striker"> <span id="wk-who-n">Non-striker</span></label></fieldset>
+    <label id="wk-fielder-box" class="block text-sm font-medium">Fielder / keeper (optional)<input id="wk-fielder" maxlength="60" class="{{ field }}" placeholder="Name"></label>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="block text-sm font-medium">Delivery
+        <select id="wk-extra" class="{{ field }}"><option value="None">Legal ball</option><option value="Wide">Wide</option><option value="No-Ball">No-ball</option><option value="Bye">Bye</option><option value="Leg-Bye">Leg-bye</option></select></label>
+      <label class="block text-sm font-medium">Runs completed
+        <select id="wk-runs" class="{{ field }}"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+    </div>
+    <label id="wk-next-box" class="block text-sm font-medium">Next batsman<select id="wk-next" class="{{ field }}"></select></label>
+    <div class="flex justify-end gap-2 pt-1">
+      <button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-slate-600" data-close>Cancel</button>
+      <button class="rounded-lg bg-red-600 px-5 py-2 text-sm font-bold text-white">Confirm wicket</button></div>
+  </form>
+</dialog>
+
+<!-- finish modal -->
+<dialog id="dlg-finish" class="w-[92vw] max-w-md rounded-2xl p-0 backdrop:bg-black/50 dark:bg-slate-800 dark:text-slate-100">
+  <form id="fin-form" class="space-y-3 p-5">
+    <h3 class="text-lg font-bold">Finish match</h3>
+    <p class="text-sm text-slate-500">The result is calculated automatically, points are awarded (win +2, tie +1) and net run rate is recalculated.</p>
+    <p id="fin-error" class="hidden rounded bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+    <label class="block text-sm font-medium">Player of the match
+      <select id="fin-mom" class="{{ field }}"><option value="">Automatic (top performer)</option></select></label>
+    <div class="flex justify-end gap-2"><button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-slate-600" data-close>Cancel</button>
+      <button class="rounded-lg bg-emerald-700 px-5 py-2 text-sm font-bold text-white">Finish &amp; publish result</button></div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  'use strict';
+  var root = document.getElementById('scorer');
+  var MID = root.dataset.matchId;
+  var CSRF = document.querySelector('meta[name=csrf-token]').content;
+  var S = null, busy = false;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  function toast(msg, ok) {
+    var el = $('msg');
+    el.className = 'mb-3 rounded-lg border px-4 py-2 text-sm ' + (ok
+      ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+      : 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200');
+    el.textContent = msg;
+    clearTimeout(toast.t);
+    toast.t = setTimeout(function () { el.classList.add('hidden'); }, ok ? 3000 : 7000);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function api(path, body) {
+    var opts = { method: body === undefined ? 'GET' : 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-Token': CSRF } };
+    if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body || {}); }
+    return fetch('/admin/scorer/' + MID + path, opts).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 401) { location.href = '/admin/login?next=' + encodeURIComponent(location.pathname); throw new Error('login'); }
+        if (!r.ok) throw new Error(j.error || ('Request failed (' + r.status + ')'));
+        return j;
+      });
+    });
+  }
+
+  /* ---------- rendering ---------- */
+  function opts(list, selected, blocked, placeholder) {
+    var h = '<option value="">' + placeholder + '</option>';
+    list.forEach(function (p) {
+      if (blocked && blocked.indexOf(p.id) !== -1 && p.id !== selected) return;
+      h += '<option value="' + p.id + '"' + (p.id === selected ? ' selected' : '') + '>' + esc(p.name) + '</option>';
+    });
+    return h;
+  }
+
+  function render(state) {
+    S = state;
+    var p = state.live, c = p.current, m = p.match;
+    if (!c) { $('bat-team').textContent = 'Match has not started'; return; }
+    $('bat-team').textContent = c.batting_team.name + ' - innings ' + c.number + ' (' + m.total_overs + ' overs)';
+    $('score').textContent = c.runs + '/' + c.wickets;
+    $('overs').textContent = '(' + c.overs + ' ov)';
+    $('crr').textContent = c.crr != null ? Number(c.crr).toFixed(2) : '-';
+    $('target-box').classList.toggle('hidden', c.target == null);
+    if (c.target != null) { $('target').textContent = c.target; $('rrr').textContent = c.rrr != null ? Number(c.rrr).toFixed(2) : '-'; }
+    $('status-line').textContent = p.status_line || '';
+
+    var lastOver = p.recent.length ? p.recent[p.recent.length - 1].over.split('.')[0] : null;
+    $('this-over').innerHTML = p.recent.filter(function (b) { return b.over.split('.')[0] === lastOver; })
+      .map(function (b) { return '<span class="ball ball-' + b.kind + '" title="' + b.over + '">' + esc(b.label) + '</span>'; }).join('') || '<span class="text-xs text-slate-400">No balls yet</span>';
+
+    var done = m.status !== 'Live';
+    if (state.batting) {
+      $('sel-striker').innerHTML = opts(state.batting, state.striker_id, state.dismissed.concat([state.non_striker_id]), '- select -');
+      $('sel-non').innerHTML = opts(state.batting, state.non_striker_id, state.dismissed.concat([state.striker_id]), '- select -');
+      $('sel-bowler').innerHTML = opts(state.bowling, state.bowler_id, state.barred_bowler ? [state.barred_bowler] : [], '- select -');
+    }
+    var reason = c.over_reason;
+    var note = $('need-note'), msg = '';
+    if (done) msg = 'This match is complete.';
+    else if (reason) msg = 'Innings over: ' + reason + '. ' + (c.number === 1 ? 'Tap "End innings" to start the 2nd innings.' : 'Tap "Finish match" to publish the result.');
+    else if (state.needs.indexOf('batsmen') !== -1) msg = 'Select the striker and non-striker to continue.';
+    else if (state.needs.indexOf('bowler') !== -1) msg = state.barred_bowler ? 'Over complete - select the next bowler.' : 'Select the bowler to continue.';
+    note.textContent = msg; note.classList.toggle('hidden', !msg);
+
+    var canScore = !done && !reason && state.ready;
+    document.querySelectorAll('#pad button').forEach(function (b) { b.disabled = !canScore && b.id !== 'btn-undo'; b.classList.toggle('opacity-40', b.disabled); });
+    $('btn-undo').disabled = done; $('btn-undo').classList.toggle('opacity-40', done);
+    $('btn-end').classList.toggle('hidden', done || c.number !== 1);
+    $('btn-finish').classList.toggle('hidden', done || c.number !== 2);
+    ['sel-striker', 'sel-non', 'sel-bowler', 'btn-swap'].forEach(function (id) { $(id).disabled = done; });
+
+    $('comm').innerHTML = (state.commentary || []).map(function (x) {
+      return '<li class="flex gap-2"><span class="num w-9 shrink-0 text-xs font-semibold text-slate-500">' + esc(x.over) + '</span><span>' + esc(x.text) + '</span></li>';
+    }).join('') || '<li class="text-slate-500">Nothing yet.</li>';
+  }
+
+  function run(promise, onOk, errTarget) {
+    if (busy) return;
+    busy = true;
+    document.body.style.cursor = 'progress';
+    promise().then(function (st) { if (onOk) onOk(st); else render(st); })
+      .catch(function (e) { if (e.message !== 'login') { if (errTarget) { errTarget.textContent = e.message; errTarget.classList.remove('hidden'); } else toast(e.message, false); } })
+      .then(function () { busy = false; document.body.style.cursor = ''; });
+  }
+
+  /* ---------- crease ---------- */
+  function sendCrease() {
+    var g = function (id) { var v = $(id).value; return v ? parseInt(v, 10) : null; };
+    run(function () { return api('/setup', { striker_id: g('sel-striker'), non_striker_id: g('sel-non'), bowler_id: g('sel-bowler') }); });
+  }
+  ['sel-striker', 'sel-non', 'sel-bowler'].forEach(function (id) { $(id).addEventListener('change', sendCrease); });
+  $('btn-swap').addEventListener('click', function () { run(function () { return api('/swap', {}); }); });
+
+  /* ---------- scoring ---------- */
+  function ball(payload, errTarget, after) {
+    run(function () { return api('/ball', payload); }, function (st) {
+      render(st);
+      if (after) after();
+      if (st.over_reason) toast('Innings over: ' + st.over_reason, true);
+    }, errTarget);
+  }
+  document.querySelectorAll('[data-run]').forEach(function (b) {
+    b.addEventListener('click', function () { ball({ runs: parseInt(b.dataset.run, 10), extra_type: 'None' }); });
+  });
+
+  var EXTRA_CFG = {
+    'Wide': { title: 'Wide', sub: 'Additional runs run (the 1-run penalty is added automatically)', runs: [0, 1, 2, 3, 4] },
+    'No-Ball': { title: 'No-ball', sub: 'Runs hit off the bat (the 1-run penalty is added automatically)', runs: [0, 1, 2, 3, 4, 6] },
+    'Bye': { title: 'Bye', sub: 'Byes run', runs: [1, 2, 3, 4] },
+    'Leg-Bye': { title: 'Leg-bye', sub: 'Leg-byes run', runs: [1, 2, 3, 4] }
+  };
+  document.querySelectorAll('[data-extra]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var type = b.dataset.extra, cfg = EXTRA_CFG[type];
+      $('extra-title').textContent = cfg.title; $('extra-sub').textContent = cfg.sub;
+      $('extra-btns').innerHTML = cfg.runs.map(function (r) { return '<button type="button" data-r="' + r + '" class="scorer-btn bg-slate-100 dark:bg-slate-700">' + r + '</button>'; }).join('');
+      $('extra-btns').querySelectorAll('button').forEach(function (rb) {
+        rb.addEventListener('click', function () {
+          $('dlg-extra').close();
+          ball({ runs: parseInt(rb.dataset.r, 10), extra_type: type });
+        });
+      });
+      $('dlg-extra').showModal();
+    });
+  });
+
+  /* wicket */
+  function nameOf(list, id) { var f = list.filter(function (p) { return p.id === id; })[0]; return f ? f.name : '?'; }
+  function syncWicketForm() {
+    var t = $('wk-type').value;
+    $('wk-who').classList.toggle('hidden', t !== 'Run Out');
+    $('wk-fielder-box').classList.toggle('hidden', ['Caught', 'Stumped', 'Run Out'].indexOf(t) === -1);
+    if (t !== 'Run Out') document.querySelector('input[name=who][value=striker]').checked = true;
+  }
+  $('wk-type').addEventListener('change', syncWicketForm);
+  $('btn-wicket').addEventListener('click', function () {
+    if (!S || !S.ready) return;
+    $('wk-error').classList.add('hidden');
+    $('wk-who-s').textContent = nameOf(S.batting, S.striker_id) + ' (striker)';
+    $('wk-who-n').textContent = nameOf(S.batting, S.non_striker_id) + ' (non-striker)';
+    $('wk-fielder').value = ''; $('wk-runs').value = '0'; $('wk-extra').value = 'None';
+    $('wk-next').innerHTML = S.available.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join('');
+    $('wk-next-box').classList.toggle('hidden', S.available.length === 0);
+    syncWicketForm();
+    $('dlg-wicket').showModal();
+  });
+  $('wk-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var who = document.querySelector('input[name=who]:checked').value;
+    ball({
+      runs: parseInt($('wk-runs').value, 10), extra_type: $('wk-extra').value, is_wicket: true,
+      wicket_type: $('wk-type').value, player_out: who, fielder: $('wk-fielder').value,
+      next_batsman_id: $('wk-next').value ? parseInt($('wk-next').value, 10) : null
+    }, $('wk-error'), function () { $('dlg-wicket').close(); });
+  });
+
+  /* undo / innings / finish */
+  $('btn-undo').addEventListener('click', function () {
+    if (confirm('Undo the last ball?')) run(function () { return api('/undo', {}); }, function (st) { render(st); toast('Last ball removed.', true); });
+  });
+  $('btn-end').addEventListener('click', function () {
+    if (confirm('End this innings and start the second innings?')) run(function () { return api('/end_innings', {}); },
+      function (st) { render(st); toast('Innings ended. Select the openers and opening bowler for the chase.', true); });
+  });
+  $('btn-finish').addEventListener('click', function () {
+    var all = (S.batting || []).concat(S.bowling || []);
+    $('fin-mom').innerHTML = '<option value="">Automatic (top performer)</option>' + all.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join('');
+    $('fin-error').classList.add('hidden');
+    $('dlg-finish').showModal();
+  });
+  $('fin-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('fin-mom').value;
+    run(function () { return api('/finish', { mom_id: v ? parseInt(v, 10) : null }); },
+      function (res) { location.href = res.redirect; }, $('fin-error'));
+  });
+
+  document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
+
+  run(function () { return api('/state'); });
+})();
+</script>
+{% endblock %}

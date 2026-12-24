@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import team_logo, stat %}
+{% block title %}{{ player.name }} - {{ settings.tournament_name }}{% endblock %}
+{% block content %}
+<a href="{{ url_for('team_page', team_id=player.team_id) }}" class="mb-3 inline-block text-sm text-emerald-700 hover:underline dark:text-emerald-400">&larr; {{ player.team_name }}</a>
+<section class="mb-6 flex items-center gap-4 rounded-2xl bg-gradient-to-r from-slate-800 to-slate-600 p-5 text-white shadow">
+  <img src="{{ img(player.photo, 'player') }}" alt="{{ player.name }}" class="h-24 w-24 rounded-full bg-slate-300 object-cover ring-4 ring-white/20">
+  <div>
+    <h1 class="text-2xl font-black">{{ player.name }}</h1>
+    <p class="mt-1 flex items-center gap-2 text-slate-200">{{ team_logo(player.team_logo, 'h-6 w-6') }}{{ player.team_name }}</p>
+    <span class="mt-2 inline-block rounded-full bg-emerald-600 px-3 py-0.5 text-xs font-semibold">{{ player.role }}</span>
+  </div>
+</section>
+
+<h2 class="mb-2 text-lg font-bold">Batting</h2>
+<div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+  {{ stat('Matches', player.matches) }}{{ stat('Innings', summary.innings) }}{{ stat('Runs', player.runs_scored) }}{{ stat('Average', summary.avg) }}
+  {{ stat('Strike rate', '%.2f'|format(summary.sr)) }}{{ stat('Highest', summary.highest) }}{{ stat('4s / 6s', player.fours ~ ' / ' ~ player.sixes) }}{{ stat('50s', summary.fifties) }}
+</div>
+<h2 class="mb-2 text-lg font-bold">Bowling</h2>
+<div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+  {{ stat('Overs', summary.overs) }}{{ stat('Wickets', player.wickets_taken) }}{{ stat('Runs', player.runs_conceded) }}{{ stat('Economy', '%.2f'|format(summary.econ)) }}
+  {{ stat('Average', summary.bowl_avg) }}{{ stat('Strike rate', summary.bowl_sr) }}{{ stat('Best', summary.best_bowling) }}{{ stat('3+ wkts', summary.three_w) }}
+</div>
+
+<div class="grid gap-6 md:grid-cols-2">
+  <section>
+    <h3 class="mb-2 font-bold">Batting by innings</h3>
+    <div class="scroll-x rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800"><table class="w-full min-w-[22rem] text-sm">
+      <thead class="text-xs uppercase text-slate-500"><tr><th class="px-3 py-2 text-left">Vs</th><th class="px-2 py-2 text-right">R</th><th class="px-2 py-2 text-right">B</th><th class="px-2 py-2 text-right">4s</th><th class="px-2 py-2 text-right">6s</th><th class="px-3 py-2 text-right">SR</th></tr></thead>
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+        {% for i in bat_inns %}<tr><td class="px-3 py-2"><a class="hover:text-emerald-600" href="{{ url_for('match_page', match_id=i.match_id) }}">{{ i.opp }}</a></td>
+          <td class="num px-2 py-2 text-right font-bold">{{ i.runs }}{% if not i.out %}*{% endif %}</td><td class="num px-2 py-2 text-right">{{ i.balls }}</td>
+          <td class="num px-2 py-2 text-right">{{ i.fours }}</td><td class="num px-2 py-2 text-right">{{ i.sixes }}</td><td class="num px-3 py-2 text-right">{{ '%.2f'|format(i.sr) }}</td></tr>
+        {% else %}<tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">No batting yet.</td></tr>{% endfor %}
+      </tbody></table></div>
+  </section>
+  <section>
+    <h3 class="mb-2 font-bold">Bowling by innings</h3>
+    <div class="scroll-x rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800"><table class="w-full min-w-[22rem] text-sm">
+      <thead class="text-xs uppercase text-slate-500"><tr><th class="px-3 py-2 text-left">Vs</th><th class="px-2 py-2 text-right">O</th><th class="px-2 py-2 text-right">M</th><th class="px-2 py-2 text-right">R</th><th class="px-2 py-2 text-right">W</th><th class="px-3 py-2 text-right">Econ</th></tr></thead>
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+        {% for i in bowl_inns %}<tr><td class="px-3 py-2"><a class="hover:text-emerald-600" href="{{ url_for('match_page', match_id=i.match_id) }}">{{ i.opp }}</a></td>
+          <td class="num px-2 py-2 text-right">{{ i.overs }}</td><td class="num px-2 py-2 text-right">{{ i.maidens }}</td><td class="num px-2 py-2 text-right">{{ i.runs }}</td>
+          <td class="num px-2 py-2 text-right font-bold">{{ i.wickets }}</td><td class="num px-3 py-2 text-right">{{ '%.2f'|format(i.econ) }}</td></tr>
+        {% else %}<tr><td colspan="6" class="px-3 py-4 text-center text-slate-500">No bowling yet.</td></tr>{% endfor %}
+      </tbody></table></div>
+  </section>
+</div>
+{% endblock %}

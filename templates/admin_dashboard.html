@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% from "_macros.html" import team_logo, player_photo, status_badge %}
+{% block title %}Admin - {{ settings.tournament_name }}{% endblock %}
+
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+{% set field = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-900" %}
+{% set btn = "rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800" %}
+{% set btn2 = "rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-700" %}
+{% set card = "rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800" %}
+
+{% block content %}
+<h1 class="mb-4 text-2xl font-black">Tournament manager</h1>
+<div role="tablist" class="scroll-x mb-5 flex gap-1 whitespace-nowrap border-b border-slate-300 dark:border-slate-700">
+  {% for key, label in [('matches','Matches'),('teams','Teams'),('players','Players'),('settings','Tournament')] %}
+  <button type="button" role="tab" data-tab="{{ key }}" aria-selected="false" class="tab-btn border-b-2 border-transparent px-4 py-2 text-sm text-slate-600 dark:text-slate-300">{{ label }}</button>
+  {% endfor %}
+</div>
+
+<!-- ============ MATCHES ============ -->
+<section data-panel="matches" class="hidden space-y-4">
+  <form method="post" action="{{ url_for('admin_match_save') }}" class="{{ card }} grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+    {{ csrf() }}<input type="hidden" name="tab" value="matches">
+    <h2 class="font-bold sm:col-span-2 lg:col-span-6">Schedule a match</h2>
+    <label class="text-sm">Team 1<select name="team1_id" required class="{{ field }}">{% for t in teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+    <label class="text-sm">Team 2<select name="team2_id" required class="{{ field }}">{% for t in teams %}<option value="{{ t.id }}" {% if loop.index == 2 %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+    <label class="text-sm">Overs<input type="number" name="total_overs" min="1" max="50" value="10" required class="{{ field }}"></label>
+    <label class="text-sm">Date &amp; time<input type="datetime-local" name="match_date" required class="{{ field }}"></label>
+    <label class="text-sm">Venue<input name="venue" maxlength="80" placeholder="City Cricket Ground" class="{{ field }}"></label>
+    <div class="flex items-end"><button class="{{ btn }} w-full" {% if teams|length < 2 %}disabled title="Add at least two teams first"{% endif %}>Schedule</button></div>
+  </form>
+
+  <div class="space-y-3">
+    {% for m in matches %}
+    <div class="{{ card }} flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0">
+        <p class="flex flex-wrap items-center gap-2 font-semibold">#{{ m.id }} {{ m.t1_name }} vs {{ m.t2_name }} {{ status_badge(m.status) }}</p>
+        <p class="text-xs text-slate-500">{{ m.match_date|dt }} &middot; {{ m.venue }} &middot; {{ m.total_overs }} overs{% if m.result_summary %} &middot; <span class="font-semibold text-emerald-700 dark:text-emerald-400">{{ m.result_summary }}</span>{% endif %}</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        {% if m.status == 'Upcoming' %}
+          <button type="button" class="{{ btn }} !py-1.5 !text-xs" data-open="toss-dialog" data-match="{{ m.id }}" data-t1="{{ m.team1_id }}" data-t1n="{{ m.t1_name }}" data-t2="{{ m.team2_id }}" data-t2n="{{ m.t2_name }}">Toss &amp; start</button>
+          <button type="button" class="{{ btn2 }}" data-open="match-dialog" data-match="{{ m.id }}" data-t1="{{ m.team1_id }}" data-t2="{{ m.team2_id }}" data-overs="{{ m.total_overs }}" data-date="{{ m.match_date|dtinput }}" data-venue="{{ m.venue }}">Edit</button>
+        {% elif m.status == 'Live' %}
+          <a href="{{ url_for('admin_scorer', match_id=m.id) }}" class="{{ btn }} !py-1.5 !text-xs">Open scorer</a>
+        {% endif %}
+        <a href="{{ url_for('match_page', match_id=m.id) }}" class="{{ btn2 }}">View</a>
+        <form method="post" action="{{ url_for('admin_match_delete', match_id=m.id) }}" onsubmit="return confirm('Delete this match and all of its scoring data?')">
+          {{ csrf() }}<input type="hidden" name="tab" value="matches"><button class="{{ btn2 }} !text-red-600">Delete</button></form>
+      </div>
+    </div>
+    {% else %}<p class="text-sm text-slate-500">No matches yet.</p>{% endfor %}
+  </div>
+
+</section>
+
+<!-- ============ TEAMS ============ -->
+<section data-panel="teams" class="hidden space-y-4">
+  <form method="post" action="{{ url_for('admin_team_save') }}" enctype="multipart/form-data" class="{{ card }} grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {{ csrf() }}<input type="hidden" name="tab" value="teams">
+    <h2 class="font-bold sm:col-span-2 lg:col-span-4">Add a team</h2>
+    <label class="text-sm">Team name<input name="name" required maxlength="60" class="{{ field }}"></label>
+    <label class="text-sm">Short name<input name="short_name" required maxlength="5" placeholder="e.g. DHD" class="{{ field }} uppercase"></label>
+    <label class="text-sm">Logo (png, jpg, webp)<input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" class="{{ field }}"></label>
+    <div class="flex items-end"><button class="{{ btn }} w-full">Add team</button></div>
+  </form>
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    {% for t in teams %}
+    <div class="{{ card }} flex items-center gap-3">
+      {{ team_logo(t.logo, 'h-12 w-12') }}
+      <div class="min-w-0 flex-1"><p class="truncate font-semibold">{{ t.name }}</p><p class="text-xs text-slate-500">{{ t.short_name }}</p></div>
+      <button type="button" class="{{ btn2 }}" data-open="team-dialog" data-id="{{ t.id }}" data-name="{{ t.name }}" data-short="{{ t.short_name }}">Edit</button>
+      <form method="post" action="{{ url_for('admin_team_delete', team_id=t.id) }}" onsubmit="return confirm('Delete {{ t.name|e }} and all of its players?')">
+        {{ csrf() }}<input type="hidden" name="tab" value="teams"><button class="{{ btn2 }} !text-red-600">Delete</button></form>
+    </div>
+    {% else %}<p class="text-sm text-slate-500">No teams yet.</p>{% endfor %}
+  </div>
+</section>
+
+<!-- ============ PLAYERS ============ -->
+<section data-panel="players" class="hidden space-y-4">
+  <form method="post" action="{{ url_for('admin_player_save') }}" enctype="multipart/form-data" class="{{ card }} grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+    {{ csrf() }}<input type="hidden" name="tab" value="players">
+    <h2 class="font-bold sm:col-span-2 lg:col-span-5">Add a player</h2>
+    <label class="text-sm">Name<input name="name" required maxlength="60" class="{{ field }}"></label>
+    <label class="text-sm">Team<select name="team_id" required class="{{ field }}">{% for t in teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+    <label class="text-sm">Role<select name="role" class="{{ field }}">{% for r in roles %}<option>{{ r }}</option>{% endfor %}</select></label>
+    <label class="text-sm">Photo<input type="file" name="photo" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" class="{{ field }}"></label>
+    <div class="flex items-end"><button class="{{ btn }} w-full" {% if not teams %}disabled title="Add a team first"{% endif %}>Add player</button></div>
+  </form>
+  <label class="block text-sm">Filter by team
+    <select id="player-filter" class="{{ field }} sm:w-64"><option value="">All teams</option>{% for t in teams %}<option value="{{ t.short_name }}">{{ t.name }}</option>{% endfor %}</select></label>
+  <div class="scroll-x {{ card }} !p-0">
+    <table class="w-full min-w-[34rem] text-sm"><thead class="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-700/50"><tr><th class="px-3 py-2 text-left">Player</th><th class="px-3 py-2 text-left">Team</th><th class="px-3 py-2 text-left">Role</th><th class="px-3 py-2"></th></tr></thead>
+      <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+        {% for p in players %}
+        <tr data-team="{{ p.team_short }}">
+          <td class="px-3 py-2"><span class="flex items-center gap-2">{{ player_photo(p.photo, 'h-8 w-8') }}{{ p.name }}</span></td>
+          <td class="px-3 py-2">{{ p.team_short }}</td><td class="px-3 py-2">{{ p.role }}</td>
+          <td class="px-3 py-2"><div class="flex justify-end gap-2">
+            <button type="button" class="{{ btn2 }}" data-open="player-dialog" data-id="{{ p.id }}" data-name="{{ p.name }}" data-team="{{ p.team_id }}" data-role="{{ p.role }}">Edit</button>
+            <form method="post" action="{{ url_for('admin_player_delete', player_id=p.id) }}" onsubmit="return confirm('Delete {{ p.name|e }}?')">{{ csrf() }}<input type="hidden" name="tab" value="players"><button class="{{ btn2 }} !text-red-600">Delete</button></form>
+          </div></td>
+        </tr>
+        {% else %}<tr><td colspan="4" class="px-3 py-6 text-center text-slate-500">No players yet.</td></tr>{% endfor %}
+      </tbody></table>
+  </div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section data-panel="settings" class="hidden">
+  <form method="post" action="{{ url_for('admin_settings') }}" enctype="multipart/form-data" class="{{ card }} grid max-w-2xl gap-3 sm:grid-cols-2">
+    {{ csrf() }}<input type="hidden" name="tab" value="settings">
+    <h2 class="font-bold sm:col-span-2">Tournament settings</h2>
+    <div class="flex items-center gap-3 sm:col-span-2"><img src="{{ img(settings.logo, 'tournament') }}" alt="" class="h-16 w-16 rounded-full object-cover ring-1 ring-slate-300"><span class="text-xs text-slate-500">Current logo (shown in the navbar and home page header)</span></div>
+    <label class="text-sm sm:col-span-2">Tournament name<input name="tournament_name" required maxlength="80" value="{{ settings.tournament_name }}" class="{{ field }}"></label>
+    <label class="text-sm">Short title<input name="short_title" required maxlength="12" value="{{ settings.short_title }}" class="{{ field }}"></label>
+    <label class="text-sm">Season<input name="season" maxlength="20" value="{{ settings.season }}" class="{{ field }}"></label>
+    <label class="text-sm sm:col-span-2">Upload new logo<input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" class="{{ field }}"></label>
+    <div class="sm:col-span-2"><button class="{{ btn }}">Save settings</button></div>
+  </form>
+</section>
+
+<!-- ============ DIALOGS ============ -->
+<dialog id="team-dialog" class="w-[92vw] max-w-md rounded-2xl p-0 backdrop:bg-black/50 dark:bg-slate-800 dark:text-slate-100">
+  <form method="post" action="{{ url_for('admin_team_save') }}" enctype="multipart/form-data" class="space-y-3 p-5">
+    {{ csrf() }}<input type="hidden" name="tab" value="teams"><input type="hidden" name="id">
+    <h3 class="text-lg font-bold">Edit team</h3>
+    <label class="block text-sm">Team name<input name="name" required maxlength="60" class="{{ field }}"></label>
+    <label class="block text-sm">Short name<input name="short_name" required maxlength="5" class="{{ field }} uppercase"></label>
+    <label class="block text-sm">Replace logo (optional)<input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" class="{{ field }}"></label>
+    <div class="flex justify-end gap-2"><button type="button" class="{{ btn2 }}" data-close>Cancel</button><button class="{{ btn }}">Save</button></div>
+  </form>
+</dialog>
+<dialog id="player-dialog" class="w-[92vw] max-w-md rounded-2xl p-0 backdrop:bg-black/50 dark:bg-slate-800 dark:text-slate-100">
+  <form method="post" action="{{ url_for('admin_player_save') }}" enctype="multipart/form-data" class="space-y-3 p-5">
+    {{ csrf() }}<input type="hidden" name="tab" value="players"><input type="hidden" name="id">
+    <h3 class="text-lg font-bold">Edit player</h3>
+    <label class="block text-sm">Name<input name="name" required maxlength="60" class="{{ field }}"></label>
+    <label class="block text-sm">Team<select name="team_id" class="{{ field }}">{% for t in teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+    <label class="block text-sm">Role<select name="role" class="{{ field }}">{% for r in roles %}<option>{{ r }}</option>{% endfor %}</select></label>
+    <label class="block text-sm">Replace photo (optional)<input type="file" name="photo" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" class="{{ field }}"></label>
+    <div class="flex justify-end gap-2"><button type="button" class="{{ btn2 }}" data-close>Cancel</button><button class="{{ btn }}">Save</button></div>
+  </form>
+</dialog>
+<dialog id="match-dialog" class="w-[92vw] max-w-md rounded-2xl p-0 backdrop:bg-black/50 dark:bg-slate-800 dark:text-slate-100">
+  <form method="post" action="{{ url_for('admin_match_save') }}" class="space-y-3 p-5">
+    {{ csrf() }}<input type="hidden" name="tab" value="matches"><input type="hidden" name="id">
+    <h3 class="text-lg font-bold">Edit match</h3>
+    <label class="block text-sm">Team 1<select name="team1_id" class="{{ field }}">{% for t in teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+    <label class="block text-sm">Team 2<select name="team2_id" class="{{ field }}">{% for t in teams %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
+    <label class="block text-sm">Overs<input type="number" name="total_overs" min="1" max="50" required class="{{ field }}"></label>
+    <label class="block text-sm">Date &amp; time<input type="datetime-local" name="match_date" required class="{{ field }}"></label>
+    <label class="block text-sm">Venue<input name="venue" maxlength="80" class="{{ field }}"></label>
+    <div class="flex justify-end gap-2"><button type="button" class="{{ btn2 }}" data-close>Cancel</button><button class="{{ btn }}">Save</button></div>
+  </form>
+</dialog>
+<dialog id="toss-dialog" class="w-[92vw] max-w-md rounded-2xl p-0 backdrop:bg-black/50 dark:bg-slate-800 dark:text-slate-100">
+  <form method="post" class="space-y-3 p-5" id="toss-form">
+    {{ csrf() }}
+    <h3 class="text-lg font-bold">Toss &amp; start match</h3>
+    <label class="block text-sm">Toss won by<select name="toss_winner_id" required class="{{ field }}"></select></label>
+    <label class="block text-sm">Elected to<select name="elected_to" class="{{ field }}"><option value="Bat">Bat first</option><option value="Bowl">Bowl first</option></select></label>
+    <div class="flex justify-end gap-2"><button type="button" class="{{ btn2 }}" data-close>Cancel</button><button class="{{ btn }}">Start match</button></div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var tabs = document.querySelectorAll('.tab-btn'), panels = document.querySelectorAll('[data-panel]');
+  function show(name) {
+    if (!document.querySelector('[data-panel="' + name + '"]')) name = 'matches';
+    tabs.forEach(function (b) { b.setAttribute('aria-selected', b.dataset.tab === name ? 'true' : 'false'); });
+    panels.forEach(function (p) { p.classList.toggle('hidden', p.dataset.panel !== name); });
+    if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
+  }
+  tabs.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.tab); }); });
+  show(location.hash.slice(1) || 'matches');
+
+  document.querySelectorAll('[data-open]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var d = document.getElementById(btn.dataset.open), f = d.querySelector('form'), x = btn.dataset;
+      function set(n, v) { var el = f.elements[n]; if (el && v !== undefined) el.value = v; }
+      if (d.id === 'team-dialog') { set('id', x.id); set('name', x.name); set('short_name', x.short); }
+      if (d.id === 'player-dialog') { set('id', x.id); set('name', x.name); set('team_id', x.team); set('role', x.role); }
+      if (d.id === 'match-dialog') { set('id', x.match); set('team1_id', x.t1); set('team2_id', x.t2); set('total_overs', x.overs); set('match_date', x.date); set('venue', x.venue); }
+      if (d.id === 'toss-dialog') {
+        f.action = '/admin/match/' + x.match + '/start';
+        f.elements.toss_winner_id.innerHTML = '<option value="' + x.t1 + '">' + x.t1n.replace(/</g, '&lt;') + '</option><option value="' + x.t2 + '">' + x.t2n.replace(/</g, '&lt;') + '</option>';
+      }
+      d.showModal();
+    });
+  });
+  document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
+  var pf = document.getElementById('player-filter');
+  pf.addEventListener('change', function () {
+    document.querySelectorAll('tr[data-team]').forEach(function (r) { r.classList.toggle('hidden', pf.value && r.dataset.team !== pf.value); });
+  });
+})();
+</script>
+{% endblock %}

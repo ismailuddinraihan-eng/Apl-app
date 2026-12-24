@@ -1,0 +1,52 @@
+{% macro ball_chip(b) %}<span class="ball ball-{{ b.kind }}" title="{{ b.over }}">{{ b.label }}</span>{% endmacro %}
+
+{% macro status_badge(status) %}
+  {% if status == 'Live' %}<span class="inline-flex items-center gap-1.5 rounded bg-red-600 px-2 py-0.5 text-xs font-bold uppercase text-white"><span class="live-dot !bg-white"></span>Live</span>
+  {% elif status == 'Completed' %}<span class="rounded bg-slate-600 px-2 py-0.5 text-xs font-bold uppercase text-white">Result</span>
+  {% else %}<span class="rounded bg-amber-500 px-2 py-0.5 text-xs font-bold uppercase text-white">Upcoming</span>{% endif %}
+{% endmacro %}
+
+{% macro team_logo(logo, size='h-8 w-8') %}<img src="{{ img(logo, 'team') }}" alt="" class="{{ size }} shrink-0 rounded-full bg-white object-cover ring-1 ring-slate-200 dark:ring-slate-600">{% endmacro %}
+
+{% macro player_photo(photo, size='h-10 w-10') %}<img src="{{ img(photo, 'player') }}" alt="" class="{{ size }} shrink-0 rounded-full bg-slate-200 object-cover ring-1 ring-slate-200 dark:ring-slate-600">{% endmacro %}
+
+{% macro fixture_card(m, scores=None) %}
+<a href="{{ url_for('match_page', match_id=m.id) }}" class="block rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md dark:border-slate-700 dark:bg-slate-800">
+  <div class="mb-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+    <span>{{ m.match_date|dt }} &middot; {{ m.total_overs }} ov</span>{{ status_badge(m.status) }}
+  </div>
+  {% for tid, name, short, logo in [(m.team1_id, m.t1_name, m.t1_short, m.t1_logo), (m.team2_id, m.t2_name, m.t2_short, m.t2_logo)] %}
+  <div class="flex items-center justify-between py-1">
+    <span class="flex items-center gap-2 font-medium">{{ team_logo(logo) }}{{ name }}</span>
+    {% if scores %}{% for s in scores if s.team_id == tid %}<span class="num font-semibold">{{ s.runs }}/{{ s.wickets }} <span class="text-xs font-normal text-slate-500">({{ s.overs }})</span></span>{% endfor %}{% endif %}
+  </div>
+  {% endfor %}
+  <p class="mt-2 text-xs text-slate-500 dark:text-slate-400">{% if m.result_summary %}<span class="font-semibold text-emerald-700 dark:text-emerald-400">{{ m.result_summary }}</span>{% else %}{{ m.venue }}{% endif %}</p>
+</a>
+{% endmacro %}
+
+{% macro points_table(table, compact=False) %}
+<div class="scroll-x rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+  <table class="w-full min-w-[34rem] text-sm">
+    <thead class="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-700/50 dark:text-slate-400">
+      <tr><th class="px-3 py-2 text-left">#</th><th class="px-3 py-2 text-left">Team</th>
+        <th class="px-2 py-2 text-center">P</th><th class="px-2 py-2 text-center">W</th><th class="px-2 py-2 text-center">L</th><th class="px-2 py-2 text-center">T</th>
+        <th class="px-2 py-2 text-center">Pts</th><th class="px-3 py-2 text-right">NRR</th></tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+      {% for t in table %}
+      <tr class="{% if loop.index <= 2 and t.matches_played %}bg-emerald-50/60 dark:bg-emerald-900/10{% endif %}">
+        <td class="px-3 py-2">{{ loop.index }}</td>
+        <td class="px-3 py-2"><a href="{{ url_for('team_page', team_id=t.id) }}" class="flex items-center gap-2 font-medium hover:text-emerald-600">{{ team_logo(t.logo, 'h-7 w-7') }}<span>{{ t.name }}</span></a></td>
+        <td class="num px-2 py-2 text-center">{{ t.matches_played }}</td><td class="num px-2 py-2 text-center">{{ t.won }}</td>
+        <td class="num px-2 py-2 text-center">{{ t.lost }}</td><td class="num px-2 py-2 text-center">{{ t.tied }}</td>
+        <td class="num px-2 py-2 text-center font-bold">{{ t.points }}</td>
+        <td class="num px-3 py-2 text-right {% if t.net_run_rate < 0 %}text-red-600{% elif t.net_run_rate > 0 %}text-emerald-600{% endif %}">{{ t.net_run_rate|nrr }}</td>
+      </tr>
+      {% else %}<tr><td colspan="8" class="px-3 py-6 text-center text-slate-500">No teams yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+{% macro stat(label, val) %}<div class="rounded-xl border border-slate-200 bg-white p-3 text-center dark:border-slate-700 dark:bg-slate-800"><p class="num text-xl font-black">{{ val if val is not none else '-' }}</p><p class="text-xs uppercase text-slate-500">{{ label }}</p></div>{% endmacro %}

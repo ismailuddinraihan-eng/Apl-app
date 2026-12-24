@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_macros.html" import fixture_card, points_table, team_logo, status_badge %}
+{% block content %}
+<section class="mb-6 flex items-center gap-4 rounded-2xl bg-gradient-to-r from-emerald-800 to-emerald-600 p-5 text-white shadow">
+  <img src="{{ img(settings.logo, 'tournament') }}" alt="{{ settings.tournament_name }} logo" class="h-16 w-16 rounded-full bg-white/10 object-cover ring-2 ring-white/30 sm:h-20 sm:w-20">
+  <div>
+    <p class="text-xs uppercase tracking-widest text-emerald-100">Season {{ settings.season }}</p>
+    <h1 class="text-2xl font-black sm:text-3xl">{{ settings.tournament_name }}</h1>
+    <p class="text-sm text-emerald-100">Live scores, fixtures, standings and stats</p>
+  </div>
+</section>
+
+<section class="mb-8" aria-labelledby="live-h">
+  <h2 id="live-h" class="mb-3 flex items-center gap-2 text-lg font-bold"><span class="live-dot"></span> Live matches</h2>
+  {% if live %}
+  <div class="grid gap-4 md:grid-cols-2">
+    {% for p in live %}
+    <a href="{{ url_for('match_page', match_id=p.match.id) }}" data-live-card="{{ p.match.id }}"
+       class="block rounded-xl border-l-4 border-red-500 bg-white p-4 shadow-sm transition hover:shadow-md dark:bg-slate-800">
+      <div class="mb-2 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+        <span>{{ p.match.venue }} &middot; {{ p.match.total_overs }} overs</span>{{ status_badge('Live') }}
+      </div>
+      {% for t in (p.match.team1, p.match.team2) %}
+      <div class="flex items-center justify-between py-1">
+        <span class="flex items-center gap-2 font-semibold">{{ team_logo(t.logo, 'h-9 w-9') }}{{ t.name }}</span>
+        <span class="num text-lg font-bold" data-score-team="{{ t.id }}">
+          {% for i in p.innings if i.team_id == t.id %}{{ i.runs }}/{{ i.wickets }} <span class="text-xs font-normal text-slate-500">({{ i.overs }})</span>{% else %}<span class="text-sm font-normal text-slate-400">Yet to bat</span>{% endfor %}
+        </span>
+      </div>
+      {% endfor %}
+      <p class="mt-2 text-sm font-medium text-emerald-700 dark:text-emerald-400" data-status-line>{{ p.status_line }}</p>
+      <div class="mt-2 flex gap-1" data-recent6>
+        {% for b in p.recent[-6:] %}<span class="ball ball-{{ b.kind }}">{{ b.label }}</span>{% endfor %}
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-600">No match is live right now. Check the fixtures below.</p>
+  {% endif %}
+</section>
+
+<div class="grid gap-8 lg:grid-cols-3">
+  <div class="space-y-8 lg:col-span-2">
+    <section>
+      <h2 class="mb-3 text-lg font-bold">Upcoming fixtures</h2>
+      <div class="grid gap-3 sm:grid-cols-2">
+        {% for m in upcoming %}{{ fixture_card(m) }}{% else %}<p class="text-sm text-slate-500">No upcoming fixtures scheduled.</p>{% endfor %}
+      </div>
+    </section>
+    <section>
+      <h2 class="mb-3 text-lg font-bold">Recent results</h2>
+      <div class="grid gap-3 sm:grid-cols-2">
+        {% for m in recent %}{{ fixture_card(m, recent_scores[m.id]) }}{% else %}<p class="text-sm text-slate-500">No completed matches yet.</p>{% endfor %}
+      </div>
+    </section>
+  </div>
+  <section class="lg:col-span-1">
+    <h2 class="mb-3 text-lg font-bold">Points table</h2>
+    {{ points_table(table) }}
+    <p class="mt-2 text-xs text-slate-500">Win = 2 pts, tie = 1 pt. Ranked by points, then net run rate.</p>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/live_score.js') }}"></script>
+{% endblock %}

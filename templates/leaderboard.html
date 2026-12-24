@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import player_photo, team_logo %}
+{% block title %}Leaderboard - {{ settings.tournament_name }}{% endblock %}
+
+{% macro board(title, subtitle, rows, accent, kind) %}
+<section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+  <div class="px-4 py-3 text-white {{ accent }}"><h2 class="font-black">{{ title }}</h2><p class="text-xs opacity-90">{{ subtitle }}</p></div>
+  <ol class="divide-y divide-slate-100 dark:divide-slate-700">
+    {% for p in rows %}
+    <li>
+      <a href="{{ url_for('player_page', player_id=p.id) }}" class="flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-700/40">
+        <span class="num w-5 text-center text-sm font-bold text-slate-400">{{ loop.index }}</span>
+        {{ player_photo(p.photo, 'h-11 w-11') }}
+        <div class="min-w-0 flex-1"><p class="truncate font-semibold">{{ p.name }}</p>
+          <p class="flex items-center gap-1 text-xs text-slate-500">{{ team_logo(p.team_logo, 'h-4 w-4') }}{{ p.team_short }} &middot;
+            {% if kind == 'runs' %}{{ p.matches }} m, SR {{ '%.1f'|format(p.runs_scored * 100 / p.balls_faced if p.balls_faced else 0) }}
+            {% elif kind == 'wickets' %}{{ p.matches }} m, Econ {{ '%.2f'|format(p.runs_conceded * 6 / p.balls_bowled if p.balls_bowled else 0) }}
+            {% elif kind == 'sixes' %}{{ p.runs_scored }} runs
+            {% else %}{{ p.runs_scored }} off {{ p.balls_faced }}{% endif %}</p></div>
+        <div class="text-right"><p class="num text-xl font-black">
+            {% if kind == 'runs' %}{{ p.runs_scored }}{% elif kind == 'wickets' %}{{ p.wickets_taken }}{% elif kind == 'sixes' %}{{ p.sixes }}{% else %}{{ '%.1f'|format(p.runs_scored * 100 / p.balls_faced) }}{% endif %}</p>
+          <p class="text-[10px] uppercase text-slate-500">{% if kind == 'runs' %}Runs{% elif kind == 'wickets' %}Wickets{% elif kind == 'sixes' %}Sixes{% else %}SR{% endif %}</p></div>
+      </a>
+    </li>
+    {% else %}<li class="px-4 py-6 text-center text-sm text-slate-500">No data yet.</li>{% endfor %}
+  </ol>
+</section>
+{% endmacro %}
+
+{% block content %}
+<h1 class="mb-4 text-2xl font-black">Tournament leaderboard</h1>
+<div class="grid gap-5 md:grid-cols-2">
+  {{ board('Orange Cap', 'Most runs', lb.runs, 'bg-orange-500', 'runs') }}
+  {{ board('Purple Cap', 'Most wickets', lb.wickets, 'bg-purple-600', 'wickets') }}
+  {{ board('Most Sixes', 'Biggest hitters', lb.sixes, 'bg-rose-600', 'sixes') }}
+  {{ board('Best Strike Rate', 'Minimum ' ~ lb.min_balls ~ ' balls faced', lb.sr, 'bg-sky-600', 'sr') }}
+</div>
+{% endblock %}
